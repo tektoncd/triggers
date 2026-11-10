@@ -6,14 +6,12 @@ Tekton Triggers follows the Tekton community [release policy][release-policy]
 as follows:
 
 - Versions are numbered according to semantic versioning: `vX.Y.Z`
-- A new release is produced on a monthly basis, when enough content is available
-- Four releases a year are chosen for [long term support (LTS)](https://github.com/tektoncd/community/blob/main/releases.md#support-policy).
-  All remaining releases are supported for approximately 1 month (until the next
-  release is produced)
-    - LTS releases take place in January, April, July and October every year
-    - The first Tekton Triggers LTS release will be **v0.22.0** in October 2022
-    - Releases usually happen towards the middle of the month, but the exact date
-      may vary, depending on week-ends and readiness
+- A new minor release is produced every quarter
+- Every minor release is a [long term support (LTS)](https://github.com/tektoncd/community/blob/main/releases.md#support-policy)
+  release, supported for approximately 1 year
+    - LTS releases usually take place in February, May, August and November every year
+    - The first Tekton Triggers LTS release was **v0.22.0** in October 2022
+    - The exact release date may vary, depending on week-ends and readiness
 
 Tekton Triggers produces nightly builds, publicly available on
 `gcr.io/tekton-nightly`. 
@@ -45,33 +43,33 @@ Further documentation available:
 
 ## Release
 
+### v0.38 (LTS)
+
+- **Latest Release**: [v0.38.0][v0-38-0] (2026-11-09) ([docs][v0-38-0-docs], [examples][v0-38-0-examples])
+- **Initial Release**: [v0.38.0][v0-38-0] (2026-11-09)
+- **End of Life**: 2027-11-09
+- **Patch Releases**: [v0.38.0][v0-38-0]
+
 ### v0.37 (LTS)
 
-- **Latest Release**: [v0.37.0][v0-37-0] (2026-08-06) ([docs][v0-37-0-docs], [examples][v0-37-0-examples])
+- **Latest Release**: [v0.37.3][v0-37-3] (2026-11-09) ([docs][v0-37-3-docs], [examples][v0-37-3-examples])
 - **Initial Release**: [v0.37.0][v0-37-0] (2026-08-06)
 - **End of Life**: 2027-08-06
-- **Patch Releases**: [v0.37.0][v0-37-0]
+- **Patch Releases**: [v0.37.0][v0-37-0], [v0.37.1][v0-37-1], [v0.37.2][v0-37-2], [v0.37.3][v0-37-3]
 
 ### v0.36 (LTS)
 
-- **Latest Release**: [v0.36.0][v0-36-0] (2026-05-26) ([docs][v0-36-0-docs], [examples][v0-36-0-examples])
+- **Latest Release**: [v0.36.5][v0-36-5] (2026-10-22) ([docs][v0-36-5-docs], [examples][v0-36-5-examples])
 - **Initial Release**: [v0.36.0][v0-36-0] (2026-05-26)
-- **End of Life**: 2026-08-26
-- **Patch Releases**: [v0.36.0][v0-36-0]
+- **End of Life**: 2027-05-26
+- **Patch Releases**: [v0.36.0][v0-36-0], [v0.36.1][v0-36-1], [v0.36.3][v0-36-3], [v0.36.4][v0-36-4], [v0.36.5][v0-36-5]
 
 ### v0.35 (LTS)
 
-- **Latest Release**: [v0.35.0][v0-35-0] (2026-02-13) ([docs][v0-35-0-docs], [examples][v0-35-0-examples])
+- **Latest Release**: [v0.35.3][v0-35-3] (2026-10-09) ([docs][v0-35-3-docs], [examples][v0-35-3-examples])
 - **Initial Release**: [v0.35.0][v0-35-0] (2026-02-13)
 - **End of Life**: 2027-02-13
-- **Patch Releases**: [v0.35.0][v0-35-0]
-
-### v0.34 (LTS)
-
-- **Latest Release**: [v0.34.0][v0-34-0] (2025-09-07) ([docs][v0-34-0-docs], [examples][v0-34-0-examples])
-- **Initial Release**: [v0.34.0][v0-34-0] (2025-09-07)
-- **End of Life**: 2026-08-11
-- **Patch Releases**: [v0.34.0][v0-34-0]
+- **Patch Releases**: [v0.35.0][v0-35-0], [v0.35.1][v0-35-1], [v0.35.3][v0-35-3]
 
 ### Required Kubernetes Version
 
@@ -95,15 +93,24 @@ Older releases are EOL and available on [GitHub][tekton-triggers-releases].
 [pac]: https://pipelinesascode.com
 [tekton-dir]: .tekton/
 
-[v0-34-0]: https://github.com/tektoncd/triggers/releases/tag/v0.34.0
-[v0-34-0-docs]: https://github.com/tektoncd/triggers/tree/v0.34.0/docs#tekton-triggers
-[v0-34-0-examples]: https://github.com/tektoncd/triggers/tree/v0.34.0/examples#examples
 [v0-35-0]: https://github.com/tektoncd/triggers/releases/tag/v0.35.0
-[v0-35-0-docs]: https://github.com/tektoncd/triggers/tree/v0.35.0/docs#tekton-triggers
-[v0-35-0-examples]: https://github.com/tektoncd/triggers/tree/v0.35.0/examples#examples
+[v0-35-1]: https://github.com/tektoncd/triggers/releases/tag/v0.35.1
+[v0-35-3]: https://github.com/tektoncd/triggers/releases/tag/v0.35.3
+[v0-35-3-docs]: https://github.com/tektoncd/triggers/tree/v0.35.3/docs#tekton-triggers
+[v0-35-3-examples]: https://github.com/tektoncd/triggers/tree/v0.35.3/examples#triggers-examples
 [v0-36-0]: https://github.com/tektoncd/triggers/releases/tag/v0.36.0
-[v0-36-0-docs]: https://github.com/tektoncd/triggers/tree/v0.36.0/docs#tekton-triggers
-[v0-36-0-examples]: https://github.com/tektoncd/triggers/tree/v0.36.0/examples#examples
+[v0-36-1]: https://github.com/tektoncd/triggers/releases/tag/v0.36.1
+[v0-36-3]: https://github.com/tektoncd/triggers/releases/tag/v0.36.3
+[v0-36-4]: https://github.com/tektoncd/triggers/releases/tag/v0.36.4
+[v0-36-5]: https://github.com/tektoncd/triggers/releases/tag/v0.36.5
+[v0-36-5-docs]: https://github.com/tektoncd/triggers/tree/v0.36.5/docs#tekton-triggers
+[v0-36-5-examples]: https://github.com/tektoncd/triggers/tree/v0.36.5/examples#triggers-examples
 [v0-37-0]: https://github.com/tektoncd/triggers/releases/tag/v0.37.0
-[v0-37-0-docs]: https://github.com/tektoncd/triggers/tree/v0.37.0/docs#tekton-triggers
-[v0-37-0-examples]: https://github.com/tektoncd/triggers/tree/v0.37.0/examples#examples
+[v0-37-1]: https://github.com/tektoncd/triggers/releases/tag/v0.37.1
+[v0-37-2]: https://github.com/tektoncd/triggers/releases/tag/v0.37.2
+[v0-37-3]: https://github.com/tektoncd/triggers/releases/tag/v0.37.3
+[v0-37-3-docs]: https://github.com/tektoncd/triggers/tree/v0.37.3/docs#tekton-triggers
+[v0-37-3-examples]: https://github.com/tektoncd/triggers/tree/v0.37.3/examples#triggers-examples
+[v0-38-0]: https://github.com/tektoncd/triggers/releases/tag/v0.38.0
+[v0-38-0-docs]: https://github.com/tektoncd/triggers/tree/v0.38.0/docs#tekton-triggers
+[v0-38-0-examples]: https://github.com/tektoncd/triggers/tree/v0.38.0/examples#triggers-examples
