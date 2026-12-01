@@ -26,7 +26,7 @@ env:
   PAC_CONTROLLER_URL: "https://pac.infra.tekton.dev"
   PAC_REPOSITORY_NAME: "tektoncd-triggers"
   # Ignore release branches older than this (major.minor)
-  MIN_RELEASE_VERSION: "0.26"
+  MIN_RELEASE_VERSION: "0.35"
 
 jobs:
   scan-release-branches:
@@ -71,29 +71,33 @@ jobs:
           for ref in $(git branch -r --list 'origin/release-v*'); do
             branch="${ref#origin/}"
 
-            # Skip branches older than MIN_RELEASE_VERSION
-            if [[ "$branch" =~ release-v([0-9]+)\.([0-9]+)\.x ]]; then
-              major="${BASH_REMATCH[1]}"
-              minor="${BASH_REMATCH[2]}"
-              if [ "$major" -lt "$MIN_MAJOR" ] || { [ "$major" -eq "$MIN_MAJOR" ] && [ "$minor" -lt "$MIN_MINOR" ]; }; then
-                echo "::notice::Branch ${branch} is older than v${MIN_RELEASE_VERSION} — skipping"
-                continue
-              fi
+            # Skip branches that are not release-vX.Y.x or are older than MIN_RELEASE_VERSION
+            if [[ ! "$branch" =~ release-v([0-9]+)\.([0-9]+)\.x ]]; then
+              echo "::notice::Branch ${branch} does not match release-vX.Y.x — skipping"
+              continue
+            fi
+            major="${BASH_REMATCH[1]}"
+            minor="${BASH_REMATCH[2]}"
+            if [ "$major" -lt "$MIN_MAJOR" ] || { [ "$major" -eq "$MIN_MAJOR" ] && [ "$minor" -lt "$MIN_MINOR" ]; }; then
+              echo "::notice::Branch ${branch} is older than v${MIN_RELEASE_VERSION} — skipping"
+              continue
             fi
 
-            # Find the latest tag on this branch
-            last_tag=$(git describe --tags --abbrev=0 --match 'v*' "$ref" 2>/dev/null || echo "")
+            # Find the latest tag of this release line. Do not use git describe:
+            # the vX.Y.0 tag can sit on main instead of the release branch, and
+            # then git describe returns the previous minor's tag.
+            last_tag=$(git tag -l "v${major}.${minor}.*" --sort=-v:refname | head -n 1)
             if [ -z "$last_tag" ]; then
               echo "::notice::Branch ${branch} has no tags — skipping (initial release handled by branch creation)"
               continue
             fi
 
-            # Count commits since last tag
-            new_commits=$(git rev-list "${last_tag}..${ref}" --count)
-            if [ "$new_commits" -eq 0 ]; then
-              echo "::notice::Branch ${branch} has no new commits since ${last_tag}"
+            # Skip when the branch content is the same as the last tag
+            if git diff --quiet "$last_tag" "$ref"; then
+              echo "::notice::Branch ${branch} has no changes since ${last_tag}"
               continue
             fi
+            new_commits=$(git rev-list "${last_tag}..${ref}" --count)
 
             # Calculate next patch version: v0.36.0 → v0.36.1
             next_version=$(echo "$last_tag" | awk -F. '{printf "%s.%s.%d", $1, $2, $3+1}')
