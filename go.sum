@@ -663,8 +663,8 @@ honnef.co/go/tools v0.0.0-20190106161140-3f1c8253044a/go.mod h1:rf3lG4BRIbNafJWh
 honnef.co/go/tools v0.0.0-20190418001031-e561f6794a2a/go.mod h1:rf3lG4BRIbNafJWhAfAdb/ePZxsR/4RtNHQocxwk9r4=
 honnef.co/go/tools v0.0.0-20190523083050-ea95bdfd59fc/go.mod h1:rf3lG4BRIbNafJWhAfAdb/ePZxsR/4RtNHQocxwk9r4=
 honnef.co/go/tools v0.0.1-2019.2.2/go.mod h1:a3bituU0lyd329TUQxRnasdCoJDkEUEAqEt0JzvZhAg=
-k8s.io/api v0.35.10 h1:QwowbQKtMVBxxOi6dlfyU2vuP0eRQ3E7gStSIne4gso=
-k8s.io/api v0.35.10/go.mod h1:/1Xs0OajWXOFkRDqyAkSb4UvMrev2YntKBCP5/VJTmU=
+k8s.io/api v0.35.11 h1:slJvZARqTjUPz1as9GCzdOMs9Nd9YosXbxA45iq6tMA=
+k8s.io/api v0.35.11/go.mod h1:pst1ttxfBVMuJcnAQoDOdtn3/34bfr1NKW1zabzmEzg=
 k8s.io/apiextensions-apiserver v0.35.10 h1:d/JwlZ0GilFllo5iwPRpjX0E4S6HgLHfabWcoEURuQo=
 k8s.io/apiextensions-apiserver v0.35.10/go.mod h1:DBQePmvurUeu4T+9zhPs8G55fJWh67H8mYLdi2l7iTE=
 k8s.io/apimachinery v0.36.6 h1:XYM5fEI+Vs6QZ8G+pcl95dXrLpNXVJ7Yhzfao/T+qK0=
