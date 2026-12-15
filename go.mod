@@ -30,7 +30,7 @@ require (
 	google.golang.org/grpc v1.84.1
 	google.golang.org/protobuf v1.36.12
 	gopkg.in/yaml.v2 v2.4.0
-	k8s.io/api v0.35.9
+	k8s.io/api v0.35.12
 	k8s.io/apiextensions-apiserver v0.35.9
 	k8s.io/apimachinery v0.37.1
 	k8s.io/client-go v0.35.9
