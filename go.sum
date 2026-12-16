@@ -789,8 +789,8 @@ github.com/stretchr/testify v1.11.1 h1:7s2iGBzp5EwR7/aIZr8ao5+dra3wiQyKjjFuvgVKu
 github.com/stretchr/testify v1.11.1/go.mod h1:wZwfW3scLgRK+23gO65QZefKpKQRnfz6sD981Nm4B6U=
 github.com/stvp/go-udp-testing v0.0.0-20201019212854-469649b16807/go.mod h1:7jxmlfBCDBXRzr0eAQJ48XC1hBu1np4CS5+cHEYfwpc=
 github.com/subosito/gotenv v1.2.0/go.mod h1:N0PQaV/YGNqwC0u51sEeR/aUtSLEXKX9iv69rRypqCw=
-github.com/tektoncd/pipeline v1.9.10 h1:c16ORqUw+/3l2/tN/XSm2Y+bwgevrapXL1uW3l6u5Ts=
-github.com/tektoncd/pipeline v1.9.10/go.mod h1:WJ3bDsJVq+ymRDDj5CuXVQvj+EioxiKR4ySh1oaPN8A=
+github.com/tektoncd/pipeline v1.9.11 h1:OZZLqkQL2EdJ1tMqEVr0qu4CXuA/jTDiTSjhoj8BEDA=
+github.com/tektoncd/pipeline v1.9.11/go.mod h1:WJ3bDsJVq+ymRDDj5CuXVQvj+EioxiKR4ySh1oaPN8A=
 github.com/tektoncd/plumbing v0.0.0-20250430145243-3b7cd59879c1 h1:nv7BsOAZ1ifQX9Lw1hYFo1f7e62dTDyyVPJBuljgZKw=
 github.com/tektoncd/plumbing v0.0.0-20250430145243-3b7cd59879c1/go.mod h1:eDs4O8vTNkyKZ/+AEuo4nYDfpyn1AzbgIcQ1QMQaKJk=
 github.com/tidwall/gjson v1.21.2 h1:g8J1Glha+PLNkLoAGohySrSAy9kDVR63Vwzx3x23WmI=
