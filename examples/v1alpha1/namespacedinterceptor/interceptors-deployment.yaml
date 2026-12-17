@@ -143,7 +143,6 @@ spec:
       dnsPolicy: ClusterFirst
       restartPolicy: Always
       schedulerName: default-scheduler
-      serviceAccount: example-interceptor-cel
       serviceAccountName: example-interceptor-cel
       terminationGracePeriodSeconds: 30
 ---
