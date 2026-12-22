@@ -19,14 +19,17 @@ package resources_test
 import (
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/google/go-cmp/cmp"
 	"github.com/tektoncd/triggers/pkg/apis/config"
 	"github.com/tektoncd/triggers/pkg/apis/triggers/v1alpha1"
 	"github.com/tektoncd/triggers/pkg/reconciler/scheduledtemplate/resources"
+	batchv1 "k8s.io/api/batch/v1"
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/util/validation"
+	"knative.dev/pkg/apis"
 	"knative.dev/pkg/kmeta"
 	"knative.dev/pkg/ptr"
 )
@@ -120,6 +123,12 @@ func TestMakeCronJob(t *testing.T) {
 
 	if got.Spec.JobTemplate.Spec.BackoffLimit == nil || *got.Spec.JobTemplate.Spec.BackoffLimit != 0 {
 		t.Errorf("BackoffLimit = %v, want 0", got.Spec.JobTemplate.Spec.BackoffLimit)
+	}
+	if got.Spec.ConcurrencyPolicy != batchv1.ForbidConcurrent {
+		t.Errorf("ConcurrencyPolicy = %q, want %q", got.Spec.ConcurrencyPolicy, batchv1.ForbidConcurrent)
+	}
+	if ads := got.Spec.JobTemplate.Spec.ActiveDeadlineSeconds; ads == nil || *ads != 600 {
+		t.Errorf("ActiveDeadlineSeconds = %v, want 600", ads)
 	}
 
 	podSpec := got.Spec.JobTemplate.Spec.Template.Spec
@@ -219,5 +228,32 @@ func TestMakeCronJob_CustomIdentity(t *testing.T) {
 	}
 	if podSC.RunAsGroup == nil || *podSC.RunAsGroup != 1000710000 {
 		t.Errorf("RunAsGroup = %v, want 1000710000", podSC.RunAsGroup)
+	}
+}
+
+func TestRunnerActiveDeadlineSeconds(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		timeout *metav1.Duration
+		sink    *apis.URL
+		want    int64
+	}{
+		{name: "unset uses default", timeout: nil, want: 600},
+		{name: "whole seconds", timeout: &metav1.Duration{Duration: 90 * time.Second}, want: 90},
+		{name: "fraction rounds up", timeout: &metav1.Duration{Duration: 1500 * time.Millisecond}, want: 2},
+		{name: "hours", timeout: &metav1.Duration{Duration: 2 * time.Hour}, want: 7200},
+		{name: "sink adds delivery time", timeout: &metav1.Duration{Duration: 20 * time.Second}, sink: apis.HTTP("sink"), want: 30},
+		{name: "sink with default timeout", sink: apis.HTTP("sink"), want: 610},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			st := &v1alpha1.ScheduledTemplate{Spec: v1alpha1.ScheduledTemplateSpec{Timeout: tc.timeout, CloudEventSink: tc.sink}}
+			if got := resources.RunnerActiveDeadlineSeconds(st); got != tc.want {
+				t.Errorf("RunnerActiveDeadlineSeconds() = %d, want %d", got, tc.want)
+			}
+			cj := resources.MakeCronJob(st, "img", nil)
+			if ads := cj.Spec.JobTemplate.Spec.ActiveDeadlineSeconds; ads == nil || *ads != tc.want {
+				t.Errorf("MakeCronJob ActiveDeadlineSeconds = %v, want %d", ads, tc.want)
+			}
+		})
 	}
 }

@@ -49,9 +49,16 @@ type ScheduledTemplateSpec struct {
 	Schedule string `json:"schedule,omitempty"`
 	// ServiceAccountName is the name of the ServiceAccount to use for the
 	// owned CronJob pod that creates resources on schedule.
-	// Defaults to "default".
+	// Defaults to default-service-account from config-defaults-triggers, or
+	// "default" when that is not set.
 	// +optional
 	ServiceAccountName string `json:"serviceAccountName,omitempty"`
+	// Timeout bounds how long a single scheduled run may take before its Job
+	// is terminated. It must be at least 1s. When unset, the controller
+	// default (10m) is used. When cloudEventSink is set, the Job is given 10s
+	// more so that a slow sink does not fail a run that finished in time.
+	// +optional
+	Timeout *metav1.Duration `json:"timeout,omitempty"`
 }
 
 // ScheduledTemplateStatus describes the observed state of ScheduledTemplate.
@@ -75,6 +82,15 @@ type ScheduledTemplateStatus struct {
 	// LastSuccessfulTime is the last time a scheduled create succeeded, when known.
 	// +optional
 	LastSuccessfulTime *metav1.Time `json:"lastSuccessfulTime,omitempty"`
+
+	// LastFailedTime is the last time a scheduled run failed, when known.
+	// +optional
+	LastFailedTime *metav1.Time `json:"lastFailedTime,omitempty"`
+
+	// LastRunTime is the creation time of the runner Job described by the
+	// LastRunSucceeded condition. Older Jobs never replace that condition.
+	// +optional
+	LastRunTime *metav1.Time `json:"lastRunTime,omitempty"`
 
 	// Active lists currently running Jobs created for this ScheduledTemplate, when known.
 	// +optional
@@ -114,6 +130,13 @@ const (
 	// CronJobExists is the ConditionType set on the ScheduledTemplate, which
 	// specifies CronJob existence.
 	CronJobExists apis.ConditionType = "CronJob"
+
+	// LastRunSucceeded is the ConditionType reporting the outcome of the most
+	// recent scheduled run: True when it completed, False when it failed and
+	// Unknown while it is running. It is informational and does not affect
+	// Ready, which only reports whether the schedule is set up. It is absent
+	// until the first run starts.
+	LastRunSucceeded apis.ConditionType = "LastRunSucceeded"
 )
 
 var scheduledTemplateCondSet = apis.NewLivingConditionSet(CronJobExists)
@@ -186,5 +209,62 @@ func (sts *ScheduledTemplateStatus) SetReadyCondition() {
 		Type:    apis.ConditionReady,
 		Status:  corev1.ConditionTrue,
 		Message: "ScheduledTemplate is ready",
+	})
+}
+
+// MarkLastRunSucceeded records that the most recent scheduled run completed.
+func (sts *ScheduledTemplateStatus) MarkLastRunSucceeded(jobName string) {
+	sts.SetCondition(&apis.Condition{
+		Type:     LastRunSucceeded,
+		Status:   corev1.ConditionTrue,
+		Severity: apis.ConditionSeverityInfo,
+		Reason:   "Completed",
+		Message:  fmt.Sprintf("Job %s completed", jobName),
+	})
+}
+
+// MarkLastRunFailed records that the most recent scheduled run failed, and
+// advances LastFailedTime when failedAt is later than the recorded value.
+func (sts *ScheduledTemplateStatus) MarkLastRunFailed(jobName, reason, message string, failedAt metav1.Time) {
+	if reason == "" {
+		reason = "Failed"
+	}
+	msg := fmt.Sprintf("Job %s failed", jobName)
+	if message != "" {
+		msg = fmt.Sprintf("%s: %s", msg, message)
+	}
+	sts.SetCondition(&apis.Condition{
+		Type:     LastRunSucceeded,
+		Status:   corev1.ConditionFalse,
+		Severity: apis.ConditionSeverityInfo,
+		Reason:   reason,
+		Message:  msg,
+	})
+	if !failedAt.IsZero() && (sts.LastFailedTime == nil || sts.LastFailedTime.Before(&failedAt)) {
+		t := failedAt
+		sts.LastFailedTime = &t
+	}
+}
+
+// MarkLastRunRunning records that the most recent scheduled run is in progress.
+func (sts *ScheduledTemplateStatus) MarkLastRunRunning(jobName string) {
+	sts.SetCondition(&apis.Condition{
+		Type:     LastRunSucceeded,
+		Status:   corev1.ConditionUnknown,
+		Severity: apis.ConditionSeverityInfo,
+		Reason:   "Running",
+		Message:  fmt.Sprintf("Job %s is running", jobName),
+	})
+}
+
+// MarkLastRunNotFound records that the Job of the most recent scheduled run
+// was removed before its outcome was observed.
+func (sts *ScheduledTemplateStatus) MarkLastRunNotFound() {
+	sts.SetCondition(&apis.Condition{
+		Type:     LastRunSucceeded,
+		Status:   corev1.ConditionUnknown,
+		Severity: apis.ConditionSeverityInfo,
+		Reason:   "JobNotFound",
+		Message:  "The Job of the last run was removed before its outcome was observed",
 	})
 }

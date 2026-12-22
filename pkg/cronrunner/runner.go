@@ -105,7 +105,7 @@ func (r *Runner) Run(ctx context.Context, namespace, name string) error {
 	}
 
 	for i, rr := range resolved {
-		if err := resources.CreateWithLabels(r.Logger, rr, st.Namespace, executionID, r.DiscoveryClient, r.DynamicClient, labels); err != nil {
+		if err := resources.CreateWithLabels(ctx, r.Logger, rr, st.Namespace, executionID, r.DiscoveryClient, r.DynamicClient, labels); err != nil {
 			r.emitCloudEvent(ctx, st, executionID, events.ScheduledTemplateFailedV1, cloudEventPayload{
 				ScheduledTemplate: st.Name,
 				Namespace:         st.Namespace,

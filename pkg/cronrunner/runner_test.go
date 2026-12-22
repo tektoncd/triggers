@@ -24,6 +24,7 @@ import (
 	"net/http/httptest"
 	"sync"
 	"testing"
+	"time"
 
 	cloudevents "github.com/cloudevents/sdk-go/v2"
 	pipelinev1 "github.com/tektoncd/pipeline/pkg/apis/pipeline/v1"
@@ -39,8 +40,10 @@ import (
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/runtime/schema"
+	"k8s.io/client-go/dynamic"
 	fakedynamic "k8s.io/client-go/dynamic/fake"
 	fakekubeclientset "k8s.io/client-go/kubernetes/fake"
+	"k8s.io/client-go/rest"
 	ktesting "k8s.io/client-go/testing"
 	"knative.dev/pkg/apis"
 	"knative.dev/pkg/ptr"
@@ -274,5 +277,95 @@ func assertCreatedWithLabels(t *testing.T, dynamicClient *fakedynamic.FakeDynami
 		if labels[k] != v {
 			t.Errorf("label %s = %q, want %q", k, labels[k], v)
 		}
+	}
+}
+
+// When the Job deadline expires the pod gets SIGTERM, which cancels the run
+// context. The run must stop and the failure CloudEvent must still be sent.
+func TestRunner_Run_CancelledRunStillEmitsFailure(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		ref  *string
+	}{
+		{name: "while getting the TriggerTemplate", ref: ptr.String("my-tt")},
+		{name: "while creating a resource"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+
+			gotType := make(chan string, 1)
+			sinkServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				gotType <- r.Header.Get("Ce-Type")
+				w.WriteHeader(http.StatusAccepted)
+			}))
+			defer sinkServer.Close()
+			sink, err := apis.ParseURL(sinkServer.URL)
+			if err != nil {
+				t.Fatalf("ParseURL: %v", err)
+			}
+
+			// API server that hangs on create; the run is cancelled meanwhile.
+			release := make(chan struct{})
+			apiServer := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, _ *http.Request) {
+				cancel()
+				<-release
+			}))
+			defer apiServer.Close()
+			defer close(release)
+			dynamicClient, err := dynamic.NewForConfig(&rest.Config{Host: apiServer.URL})
+			if err != nil {
+				t.Fatalf("dynamic client: %v", err)
+			}
+
+			st := &v1alpha1.ScheduledTemplate{
+				ObjectMeta: metav1.ObjectMeta{Name: "daily", Namespace: "default"},
+				Spec: v1alpha1.ScheduledTemplateSpec{
+					Schedule:       "* * * * *",
+					Ref:            tc.ref,
+					CloudEventSink: sink,
+				},
+			}
+			if tc.ref == nil {
+				st.Spec.ResourceTemplates = []v1alpha1.TriggerResourceTemplate{{
+					RawExtension: test.RawExtension(t, pipelinev1.TaskRun{
+						TypeMeta:   metav1.TypeMeta{APIVersion: "tekton.dev/v1", Kind: "TaskRun"},
+						ObjectMeta: metav1.ObjectMeta{GenerateName: "tr-"},
+					}),
+				}}
+			}
+			triggersClient := faketriggersclientset.NewSimpleClientset(st)
+			triggersClient.PrependReactor("get", "triggertemplates", func(ktesting.Action) (bool, runtime.Object, error) {
+				cancel()
+				return true, nil, context.Canceled
+			})
+			kubeClient := fakekubeclientset.NewSimpleClientset()
+			test.AddTektonResources(kubeClient)
+
+			r := &cronrunner.Runner{
+				TriggersClient:  triggersClient,
+				DynamicClient:   dynamicClient,
+				DiscoveryClient: kubeClient.Discovery(),
+				Logger:          zaptest.NewLogger(t).Sugar(),
+			}
+			done := make(chan error, 1)
+			go func() { done <- r.Run(ctx, "default", "daily") }()
+			select {
+			case err := <-done:
+				if err == nil {
+					t.Fatal("Run() = nil, want error for cancelled run")
+				}
+			case <-time.After(5 * time.Second):
+				t.Fatal("Run() did not return after its context was cancelled")
+			}
+			select {
+			case got := <-gotType:
+				if got != events.ScheduledTemplateFailedV1 {
+					t.Errorf("Ce-Type = %q, want %q", got, events.ScheduledTemplateFailedV1)
+				}
+			default:
+				t.Error("no failure CloudEvent was sent for the cancelled run")
+			}
+		})
 	}
 }

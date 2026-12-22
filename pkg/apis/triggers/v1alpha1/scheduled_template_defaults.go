@@ -30,7 +30,11 @@ func (st *ScheduledTemplate) SetDefaults(ctx context.Context) {
 }
 
 // SetDefaults initializes ScheduledTemplateSpec with default values.
-func (s *ScheduledTemplateSpec) SetDefaults(_ context.Context) {
+func (s *ScheduledTemplateSpec) SetDefaults(ctx context.Context) {
+	if s.ServiceAccountName == "" {
+		s.ServiceAccountName = config.FromContextOrDefaults(ctx).Defaults.DefaultServiceAccount
+	}
+	// The configured default may be explicitly empty.
 	if s.ServiceAccountName == "" {
 		s.ServiceAccountName = config.DefaultServiceAccountValue
 	}

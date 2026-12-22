@@ -25,17 +25,31 @@ import (
 	"github.com/tektoncd/triggers/pkg/apis/triggers/v1alpha1"
 	_ "github.com/tektoncd/triggers/pkg/client/injection/client/fake"
 	_ "github.com/tektoncd/triggers/pkg/client/injection/informers/triggers/v1alpha1/scheduledtemplate/fake"
-	_ "github.com/tektoncd/triggers/pkg/client/injection/kube/informers/batch/v1/cronjob/fake"
 	"github.com/tektoncd/triggers/pkg/reconciler/scheduledtemplate/resources"
+	batchv1 "k8s.io/api/batch/v1"
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/types"
 	"k8s.io/apimachinery/pkg/util/wait"
 	fakekubeclient "knative.dev/pkg/client/injection/kube/client/fake"
+	_ "knative.dev/pkg/client/injection/kube/informers/batch/v1/cronjob/fake"
+	_ "knative.dev/pkg/client/injection/kube/informers/batch/v1/job/filtered/fake"
+	filteredinformerfactory "knative.dev/pkg/client/injection/kube/informers/factory/filtered"
+	_ "knative.dev/pkg/client/injection/kube/informers/factory/filtered/fake"
 	"knative.dev/pkg/configmap"
 	"knative.dev/pkg/controller"
 	"knative.dev/pkg/ptr"
 	rtesting "knative.dev/pkg/reconciler/testing"
 )
+
+// setupFakeContext is rtesting.SetupFakeContext with the filtered Job informer
+// selector registered, as cmd/controller does.
+func setupFakeContext(t *testing.T) (context.Context, []controller.Informer) {
+	t.Helper()
+	return rtesting.SetupFakeContext(t, func(ctx context.Context) context.Context {
+		return filteredinformerfactory.WithSelectors(ctx, JobSelector())
+	})
+}
 
 func testConfigWatcher() configmap.Watcher {
 	return configmap.NewStaticWatcher(
@@ -46,7 +60,7 @@ func testConfigWatcher() configmap.Watcher {
 }
 
 func TestNewController_CronJobChildEventsEnqueue(t *testing.T) {
-	ctx, informers := rtesting.SetupFakeContext(t)
+	ctx, informers := setupFakeContext(t)
 	ctx, cancel := context.WithCancel(ctx)
 	t.Cleanup(cancel)
 
@@ -115,5 +129,33 @@ func drainWorkQueue(impl *controller.Impl) {
 	for impl.WorkQueue().Len() > 0 {
 		item, _ := impl.WorkQueue().Get()
 		impl.WorkQueue().Done(item)
+	}
+}
+
+func TestNewController_RunnerJobEventsEnqueueScheduledTemplate(t *testing.T) {
+	ctx, informers := setupFakeContext(t)
+	ctx, cancel := context.WithCancel(ctx)
+	t.Cleanup(cancel)
+
+	impl := NewController("cronrunner:test")(ctx, testConfigWatcher())
+	if err := controller.StartInformers(ctx.Done(), informers...); err != nil {
+		t.Fatalf("StartInformers: %v", err)
+	}
+
+	labels := map[string]string{resources.LabelScheduledTemplate: "daily"}
+	for k, v := range resources.StaticResourceLabels {
+		labels[k] = v
+	}
+	job := &batchv1.Job{ObjectMeta: metav1.ObjectMeta{Name: "st-daily-1", Namespace: "default", Labels: labels}}
+	if _, err := fakekubeclient.Get(ctx).BatchV1().Jobs("default").Create(ctx, job, metav1.CreateOptions{}); err != nil {
+		t.Fatalf("Create Job: %v", err)
+	}
+	waitForEnqueue(t, impl, "runner Job create")
+
+	item, _ := impl.WorkQueue().Get()
+	defer impl.WorkQueue().Done(item)
+	want := types.NamespacedName{Namespace: "default", Name: "daily"}
+	if got, ok := item.(types.NamespacedName); !ok || got != want {
+		t.Errorf("enqueued %#v, want %v", item, want)
 	}
 }

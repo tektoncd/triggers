@@ -19,6 +19,7 @@ package v1alpha1
 import (
 	"context"
 	"strings"
+	"time"
 
 	"github.com/robfig/cron/v3"
 	"github.com/tektoncd/pipeline/pkg/apis/validate"
@@ -36,6 +37,12 @@ const (
 // Validate validates a ScheduledTemplate.
 func (t *ScheduledTemplate) Validate(ctx context.Context) *apis.FieldError {
 	if apis.IsInDelete(ctx) {
+		return nil
+	}
+	// The spec cannot change in a status update. Validating it would block the
+	// controller from reporting why a spec stored before validation became
+	// stricter does not work.
+	if apis.IsInStatusUpdate(ctx) {
 		return nil
 	}
 
@@ -70,8 +77,15 @@ func (s *ScheduledTemplateSpec) validate(_ctx context.Context) (errs *apis.Field
 	//  Validate Schedule
 	if s.Schedule == "" {
 		errs = errs.Also(apis.ErrMissingField("schedule"))
+	} else if strings.Contains(s.Schedule, "TZ=") {
+		// cron.ParseStandard accepts a TZ=/CRON_TZ= prefix, but the Kubernetes
+		// CronJob API rejects it, so the owned CronJob could never be created.
+		errs = errs.Also(apis.ErrInvalidValue("TZ and CRON_TZ are not supported in schedule", "schedule"))
 	} else if _, err := cron.ParseStandard(s.Schedule); err != nil {
 		errs = errs.Also(apis.ErrInvalidValue(err, "schedule"))
+	}
+	if s.Timeout != nil && s.Timeout.Duration < time.Second {
+		errs = errs.Also(apis.ErrInvalidValue(s.Timeout.Duration.String()+" should be at least 1s", "timeout"))
 	}
 	// Validate CloudEventSink (if necessary)
 	if s.CloudEventSink != nil {

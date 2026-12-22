@@ -30,7 +30,9 @@ import (
 	"k8s.io/apimachinery/pkg/api/equality"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/labels"
 	"k8s.io/client-go/kubernetes"
+	batchlisters "k8s.io/client-go/listers/batch/v1"
 	"knative.dev/pkg/logging"
 	pkgreconciler "knative.dev/pkg/reconciler"
 )
@@ -46,6 +48,8 @@ const (
 // Reconciler implements controller.Reconciler for ScheduledTemplate resources.
 type Reconciler struct {
 	KubeClientSet kubernetes.Interface
+	CronJobLister batchlisters.CronJobLister
+	JobLister     batchlisters.JobLister
 	Image         string
 }
 
@@ -62,7 +66,9 @@ func (r *Reconciler) ReconcileKind(ctx context.Context, st *v1alpha1.ScheduledTe
 
 	desired := resources.MakeCronJob(st, r.Image, config.FromContextOrDefaults(ctx).Defaults)
 
-	existing, err := r.KubeClientSet.BatchV1().CronJobs(st.Namespace).Get(ctx, cronJobName, metav1.GetOptions{})
+	// cronJob is the owned CronJob, whose Jobs are the runs of st.
+	var cronJob *batchv1.CronJob
+	existing, err := r.CronJobLister.CronJobs(st.Namespace).Get(cronJobName)
 	switch {
 	case err == nil:
 		if !metav1.IsControlledBy(existing, st) {
@@ -74,6 +80,7 @@ func (r *Reconciler) ReconcileKind(ctx context.Context, st *v1alpha1.ScheduledTe
 			return ownerErr
 		}
 
+		cronJob = existing
 		st.Status.SetExistsCondition(v1alpha1.CronJobExists, nil)
 		r.syncStatusFromCronJob(st, existing)
 
@@ -96,6 +103,7 @@ func (r *Reconciler) ReconcileKind(ctx context.Context, st *v1alpha1.ScheduledTe
 			st.Status.SetReadyCondition()
 			return createErr
 		}
+		cronJob = created
 		r.syncStatusFromCronJob(st, created)
 		logging.FromContext(ctx).Infof("Created CronJob %s in Namespace %s", cronJobName, st.Namespace)
 
@@ -106,8 +114,98 @@ func (r *Reconciler) ReconcileKind(ctx context.Context, st *v1alpha1.ScheduledTe
 		return err
 	}
 
+	r.syncLastRunFromJobs(ctx, st, cronJob)
+
 	st.Status.ObservedGeneration = st.Generation
 	st.Status.SetReadyCondition()
+	return nil
+}
+
+// syncLastRunFromJobs reports the outcome of the most recent runner Job in
+// the LastRunSucceeded condition, and advances LastFailedTime from any failed
+// Job still retained by the CronJob history limits. Only Jobs owned by cronJob
+// count: Jobs of a deleted ScheduledTemplate with the same name can outlive it.
+func (r *Reconciler) syncLastRunFromJobs(ctx context.Context, st *v1alpha1.ScheduledTemplate, cronJob *batchv1.CronJob) {
+	if r.JobLister == nil {
+		return
+	}
+	allJobs, err := r.JobLister.Jobs(st.Namespace).List(labels.SelectorFromSet(labels.Set{
+		resources.LabelScheduledTemplate: st.Name,
+	}))
+	if err != nil {
+		logging.FromContext(ctx).Errorf("Error listing Jobs for ScheduledTemplate %s/%s: %v", st.Namespace, st.Name, err)
+		return
+	}
+
+	var jobs []*batchv1.Job
+	var latest *batchv1.Job
+	for _, j := range allJobs {
+		if !isOwnedBy(j, cronJob) {
+			continue
+		}
+		jobs = append(jobs, j)
+		if latest == nil || jobIsNewer(j, latest) {
+			latest = j
+		}
+	}
+	for _, j := range jobs {
+		if failed := jobCondition(j, batchv1.JobFailed); failed != nil && j != latest {
+			// Older failures only advance LastFailedTime; the condition reflects
+			// the latest run, set below.
+			if st.Status.LastFailedTime == nil || st.Status.LastFailedTime.Before(&failed.LastTransitionTime) {
+				t := failed.LastTransitionTime
+				st.Status.LastFailedTime = &t
+			}
+		}
+	}
+
+	// Jobs can be removed by history limits or by hand. Keep the recorded
+	// outcome rather than reporting an older run as the latest one.
+	if latest == nil || (st.Status.LastRunTime != nil && latest.CreationTimestamp.Before(st.Status.LastRunTime)) {
+		if c := st.Status.GetCondition(v1alpha1.LastRunSucceeded); c != nil && c.IsUnknown() {
+			st.Status.MarkLastRunNotFound()
+		}
+		return
+	}
+	st.Status.LastRunTime = latest.CreationTimestamp.DeepCopy()
+
+	if failed := jobCondition(latest, batchv1.JobFailed); failed != nil {
+		st.Status.MarkLastRunFailed(latest.Name, failed.Reason, failed.Message, failed.LastTransitionTime)
+		return
+	}
+	if jobCondition(latest, batchv1.JobComplete) != nil {
+		st.Status.MarkLastRunSucceeded(latest.Name)
+		return
+	}
+	st.Status.MarkLastRunRunning(latest.Name)
+}
+
+// isOwnedBy reports whether cronJob is an owner of j. The controller flag is
+// not required, so Jobs created by hand from the CronJob count as runs too.
+func isOwnedBy(j *batchv1.Job, cronJob *batchv1.CronJob) bool {
+	for _, ref := range j.OwnerReferences {
+		if ref.UID == cronJob.UID {
+			return true
+		}
+	}
+	return false
+}
+
+// jobIsNewer orders Jobs by creation time, then by name for a stable result.
+func jobIsNewer(a, b *batchv1.Job) bool {
+	if !a.CreationTimestamp.Equal(&b.CreationTimestamp) {
+		return b.CreationTimestamp.Before(&a.CreationTimestamp)
+	}
+	return a.Name > b.Name
+}
+
+// jobCondition returns the Job condition of type t when its status is True.
+func jobCondition(j *batchv1.Job, t batchv1.JobConditionType) *batchv1.JobCondition {
+	for i := range j.Status.Conditions {
+		if c := &j.Status.Conditions[i]; c.Type == t && c.Status == corev1.ConditionTrue {
+			return c
+		}
+	}
 	return nil
 }
 
@@ -119,6 +217,12 @@ func cronJobNeedsUpdate(existing, desired *batchv1.CronJob) bool {
 		return true
 	}
 	if existing.Spec.Schedule != desired.Spec.Schedule {
+		return true
+	}
+	if existing.Spec.ConcurrencyPolicy != desired.Spec.ConcurrencyPolicy {
+		return true
+	}
+	if !equality.Semantic.DeepEqual(existing.Spec.JobTemplate.Spec.ActiveDeadlineSeconds, desired.Spec.JobTemplate.Spec.ActiveDeadlineSeconds) {
 		return true
 	}
 	if !equality.Semantic.DeepEqual(existing.Spec.JobTemplate.Spec.BackoffLimit, desired.Spec.JobTemplate.Spec.BackoffLimit) {
@@ -155,6 +259,8 @@ func applyOwnedCronJobFields(existing, desired *batchv1.CronJob) *batchv1.CronJo
 	updated.Labels = desired.Labels
 	updated.OwnerReferences = desired.OwnerReferences
 	updated.Spec.Schedule = desired.Spec.Schedule
+	updated.Spec.ConcurrencyPolicy = desired.Spec.ConcurrencyPolicy
+	updated.Spec.JobTemplate.Spec.ActiveDeadlineSeconds = desired.Spec.JobTemplate.Spec.ActiveDeadlineSeconds
 	updated.Spec.JobTemplate.ObjectMeta.Labels = desired.Spec.JobTemplate.ObjectMeta.Labels
 	updated.Spec.JobTemplate.Spec.BackoffLimit = desired.Spec.JobTemplate.Spec.BackoffLimit
 	updated.Spec.JobTemplate.Spec.Template.ObjectMeta.Labels = desired.Spec.JobTemplate.Spec.Template.ObjectMeta.Labels

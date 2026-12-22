@@ -22,10 +22,13 @@ import (
 	cfg "github.com/tektoncd/triggers/pkg/apis/config"
 	"github.com/tektoncd/triggers/pkg/apis/triggers/v1alpha1"
 	scheduledtemplateinformer "github.com/tektoncd/triggers/pkg/client/injection/informers/triggers/v1alpha1/scheduledtemplate"
-	cronjobinformer "github.com/tektoncd/triggers/pkg/client/injection/kube/informers/batch/v1/cronjob"
 	scheduledtemplatereconciler "github.com/tektoncd/triggers/pkg/client/injection/reconciler/triggers/v1alpha1/scheduledtemplate"
+	"github.com/tektoncd/triggers/pkg/reconciler/scheduledtemplate/resources"
+	"k8s.io/apimachinery/pkg/labels"
 	"k8s.io/client-go/tools/cache"
 	kubeclient "knative.dev/pkg/client/injection/kube/client"
+	cronjobinformer "knative.dev/pkg/client/injection/kube/informers/batch/v1/cronjob"
+	filteredjobinformer "knative.dev/pkg/client/injection/kube/informers/batch/v1/job/filtered"
 	"knative.dev/pkg/configmap"
 	"knative.dev/pkg/controller"
 	"knative.dev/pkg/logging"
@@ -37,9 +40,14 @@ func NewController(image string) func(context.Context, configmap.Watcher) *contr
 		logger := logging.FromContext(ctx)
 		scheduledTemplateInformer := scheduledtemplateinformer.Get(ctx)
 		cronJobInformer := cronjobinformer.Get(ctx)
+		// Runner Jobs are owned by the CronJob, not the ScheduledTemplate, so
+		// they are watched through the static labels and mapped back by name.
+		jobInformer := filteredjobinformer.Get(ctx, JobSelector())
 
 		reconciler := &Reconciler{
 			KubeClientSet: kubeclient.Get(ctx),
+			CronJobLister: cronJobInformer.Lister(),
+			JobLister:     jobInformer.Lister(),
 			Image:         image,
 		}
 
@@ -63,6 +71,18 @@ func NewController(image string) func(context.Context, configmap.Watcher) *contr
 			logging.FromContext(ctx).Panicf("Couldn't register CronJob informer event handler: %w", err)
 		}
 
+		if _, err := jobInformer.Informer().AddEventHandler(
+			controller.HandleAll(impl.EnqueueLabelOfNamespaceScopedResource("", resources.LabelScheduledTemplate)),
+		); err != nil {
+			logging.FromContext(ctx).Panicf("Couldn't register Job informer event handler: %w", err)
+		}
+
 		return impl
 	}
+}
+
+// JobSelector is the label selector of the filtered Job informer. It must be
+// registered with filteredinformerfactory.WithSelectors by the controller main.
+func JobSelector() string {
+	return labels.FormatLabels(resources.StaticResourceLabels)
 }

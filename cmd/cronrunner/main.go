@@ -17,8 +17,7 @@ limitations under the License.
 package main
 
 import (
-	"flag"
-	"log"
+	"fmt"
 	"os"
 
 	triggersclientset "github.com/tektoncd/triggers/pkg/client/clientset/versioned"
@@ -28,6 +27,7 @@ import (
 	"k8s.io/client-go/dynamic"
 	"k8s.io/client-go/kubernetes"
 	"k8s.io/client-go/rest"
+	"knative.dev/pkg/logging"
 	"knative.dev/pkg/signals"
 )
 
@@ -36,56 +36,55 @@ func main() {
 }
 
 func run() int {
-	flag.Parse()
+	zapLogger, err := zap.NewProduction()
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "failed to create logger: %v\n", err)
+		return 1
+	}
+	defer func() { _ = zapLogger.Sync() }()
+	logger := zapLogger.Sugar().Named("cronrunner")
 
 	namespace := os.Getenv(stresources.EnvScheduledTemplateNamespace)
 	name := os.Getenv(stresources.EnvScheduledTemplateName)
 	if namespace == "" || name == "" {
-		log.Printf("%s and %s environment variables are required",
+		logger.Errorf("%s and %s environment variables are required",
 			stresources.EnvScheduledTemplateNamespace, stresources.EnvScheduledTemplateName)
 		return 1
 	}
+	logger = logger.With("namespace", namespace, "scheduledTemplate", name)
 
 	cfg, err := rest.InClusterConfig()
 	if err != nil {
-		log.Printf("failed to get in-cluster config: %v", err)
+		logger.Errorw("failed to get in-cluster config", zap.Error(err))
 		return 1
 	}
 
 	kubeClient, err := kubernetes.NewForConfig(cfg)
 	if err != nil {
-		log.Printf("failed to create kubernetes client: %v", err)
+		logger.Errorw("failed to create kubernetes client", zap.Error(err))
 		return 1
 	}
 	triggersClient, err := triggersclientset.NewForConfig(cfg)
 	if err != nil {
-		log.Printf("failed to create triggers client: %v", err)
+		logger.Errorw("failed to create triggers client", zap.Error(err))
 		return 1
 	}
 	dynamicClient, err := dynamic.NewForConfig(cfg)
 	if err != nil {
-		log.Printf("failed to create dynamic client: %v", err)
+		logger.Errorw("failed to create dynamic client", zap.Error(err))
 		return 1
 	}
 
-	logger, err := zap.NewProduction()
-	if err != nil {
-		log.Printf("failed to create logger: %v", err)
-		return 1
-	}
-	defer func() { _ = logger.Sync() }()
-	sugar := logger.Sugar()
-
-	ctx := signals.NewContext()
+	ctx := logging.WithLogger(signals.NewContext(), logger)
 	runner := &cronrunner.Runner{
 		TriggersClient:  triggersClient,
 		DynamicClient:   dynamicClient,
 		DiscoveryClient: kubeClient.Discovery(),
-		Logger:          sugar,
+		Logger:          logger,
 	}
 
 	if err := runner.Run(ctx, namespace, name); err != nil {
-		sugar.Errorw("cronrunner failed", zap.Error(err))
+		logger.Errorw("cronrunner failed", zap.Error(err))
 		return 1
 	}
 	return 0

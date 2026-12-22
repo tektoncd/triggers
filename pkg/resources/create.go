@@ -64,7 +64,7 @@ func findAPIResource(apiVersion, kind string, c discoveryclient.ServerResourcesI
 // Create uses the kubeClient to create the resource defined in the
 // TriggerResourceTemplate and returns any errors with this process
 func Create(logger *zap.SugaredLogger, rt json.RawMessage, triggerName, eventID, elName, elNamespace string, c discoveryclient.ServerResourcesInterface, dc dynamic.Interface) error {
-	return CreateWithLabels(logger, rt, elNamespace, eventID, c, dc, map[string]string{
+	return CreateWithLabels(context.Background(), logger, rt, elNamespace, eventID, c, dc, map[string]string{
 		triggers.EventListenerLabelKey: elName,
 		triggers.EventIDLabelKey:       eventID,
 		triggers.TriggerLabelKey:       triggerName,
@@ -74,7 +74,7 @@ func Create(logger *zap.SugaredLogger, rt json.RawMessage, triggerName, eventID,
 // CreateWithLabels creates the resource defined in rt, adding labelsToAdd (keys are
 // relative label suffixes like triggers.EventListenerLabelKey) and defaulting
 // namespace to defaultNamespace when unset on the template.
-func CreateWithLabels(logger *zap.SugaredLogger, rt json.RawMessage, defaultNamespace, executionID string, c discoveryclient.ServerResourcesInterface, dc dynamic.Interface, labelsToAdd map[string]string) error {
+func CreateWithLabels(ctx context.Context, logger *zap.SugaredLogger, rt json.RawMessage, defaultNamespace, executionID string, c discoveryclient.ServerResourcesInterface, dc dynamic.Interface, labelsToAdd map[string]string) error {
 	// Assume the TriggerResourceTemplate is valid (it has an apiVersion and Kind)
 	data := new(unstructured.Unstructured)
 	if err := data.UnmarshalJSON(rt); err != nil {
@@ -112,7 +112,7 @@ func CreateWithLabels(logger *zap.SugaredLogger, rt json.RawMessage, defaultName
 
 	logger.Infof("For execution ID %q creating resource %v", executionID, gvr)
 
-	if _, err := dc.Resource(gvr).Namespace(namespace).Create(context.Background(), data, metav1.CreateOptions{}); err != nil {
+	if _, err := dc.Resource(gvr).Namespace(namespace).Create(ctx, data, metav1.CreateOptions{}); err != nil {
 		if kerrors.IsUnauthorized(err) || kerrors.IsForbidden(err) {
 			return err
 		}

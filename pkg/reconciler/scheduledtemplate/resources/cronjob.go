@@ -21,8 +21,10 @@ import (
 	"encoding/hex"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/tektoncd/triggers/pkg/apis/config"
+	"github.com/tektoncd/triggers/pkg/apis/triggers"
 	"github.com/tektoncd/triggers/pkg/apis/triggers/v1alpha1"
 	batchv1 "k8s.io/api/batch/v1"
 	corev1 "k8s.io/api/core/v1"
@@ -41,7 +43,18 @@ const (
 	EnvScheduledTemplateNamespace = "SCHEDULED_TEMPLATE_NAMESPACE"
 
 	// LabelScheduledTemplate names the owning ScheduledTemplate.
-	LabelScheduledTemplate = "triggers.tekton.dev/scheduledtemplate"
+	LabelScheduledTemplate = triggers.GroupName + triggers.ScheduledTemplateLabelKey
+
+	// DefaultRunnerTimeout bounds how long a single runner Job may run when
+	// spec.timeout is unset. Combined with ConcurrencyPolicy Forbid, a hung
+	// runner cannot block later scheduled runs indefinitely.
+	DefaultRunnerTimeout = 10 * time.Minute
+
+	// CloudEventDeliveryTimeout bounds the delivery of the CloudEvent sent at
+	// the end of a run. It is added to the Job deadline when a sink is set, and
+	// must stay below the Pod termination grace period (30s) so the event for a
+	// run that hit its deadline can still be sent after SIGTERM.
+	CloudEventDeliveryTimeout = 10 * time.Second
 
 	// maxCronJobNameLength is the Kubernetes limit for CronJob names (Jobs append a timestamp suffix).
 	maxCronJobNameLength = 52
@@ -83,6 +96,25 @@ func CronJobName(stName string) string {
 		return fmt.Sprintf("%s-%s", GeneratedResourcePrefix, hash)
 	}
 	return fmt.Sprintf("%s-%s-%s", GeneratedResourcePrefix, trimmed, hash)
+}
+
+// RunnerActiveDeadlineSeconds returns the Job activeDeadlineSeconds for a
+// ScheduledTemplate: spec.timeout rounded up to whole seconds, or
+// DefaultRunnerTimeout when unset, plus CloudEventDeliveryTimeout when a
+// CloudEvent sink is set.
+func RunnerActiveDeadlineSeconds(st *v1alpha1.ScheduledTemplate) int64 {
+	timeout := DefaultRunnerTimeout
+	if st.Spec.Timeout != nil && st.Spec.Timeout.Duration > 0 {
+		timeout = st.Spec.Timeout.Duration
+	}
+	if st.Spec.CloudEventSink != nil {
+		timeout += CloudEventDeliveryTimeout
+	}
+	secs := int64(timeout / time.Second)
+	if timeout%time.Second != 0 {
+		secs++
+	}
+	return secs
 }
 
 // MakeCronJob builds the desired CronJob for a ScheduledTemplate.
@@ -137,12 +169,16 @@ func MakeCronJob(st *v1alpha1.ScheduledTemplate, image string, defaults *config.
 		},
 		Spec: batchv1.CronJobSpec{
 			Schedule: st.Spec.Schedule,
+			// Do not start a new run while the previous one is still creating
+			// resources; overlapping runs would create duplicate resources.
+			ConcurrencyPolicy: batchv1.ForbidConcurrent,
 			JobTemplate: batchv1.JobTemplateSpec{
 				ObjectMeta: metav1.ObjectMeta{
 					Labels: labels,
 				},
 				Spec: batchv1.JobSpec{
-					BackoffLimit: &backoffLimit,
+					BackoffLimit:          &backoffLimit,
+					ActiveDeadlineSeconds: ptr.Int64(RunnerActiveDeadlineSeconds(st)),
 					Template: corev1.PodTemplateSpec{
 						ObjectMeta: metav1.ObjectMeta{
 							Labels: labels,

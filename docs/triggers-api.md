@@ -388,7 +388,25 @@ string
 <em>(Optional)</em>
 <p>ServiceAccountName is the name of the ServiceAccount to use for the
 owned CronJob pod that creates resources on schedule.
-Defaults to &ldquo;default&rdquo;.</p>
+Defaults to default-service-account from config-defaults-triggers, or
+&ldquo;default&rdquo; when that is not set.</p>
+</td>
+</tr>
+<tr>
+<td>
+<code>timeout</code><br/>
+<em>
+<a href="https://godoc.org/k8s.io/apimachinery/pkg/apis/meta/v1#Duration">
+Kubernetes meta/v1.Duration
+</a>
+</em>
+</td>
+<td>
+<em>(Optional)</em>
+<p>Timeout bounds how long a single scheduled run may take before its Job
+is terminated. It must be at least 1s. When unset, the controller
+default (10m) is used. When cloudEventSink is set, the Job is given 10s
+more so that a slow sink does not fail a run that finished in time.</p>
 </td>
 </tr>
 </table>
@@ -2170,7 +2188,25 @@ string
 <em>(Optional)</em>
 <p>ServiceAccountName is the name of the ServiceAccount to use for the
 owned CronJob pod that creates resources on schedule.
-Defaults to &ldquo;default&rdquo;.</p>
+Defaults to default-service-account from config-defaults-triggers, or
+&ldquo;default&rdquo; when that is not set.</p>
+</td>
+</tr>
+<tr>
+<td>
+<code>timeout</code><br/>
+<em>
+<a href="https://godoc.org/k8s.io/apimachinery/pkg/apis/meta/v1#Duration">
+Kubernetes meta/v1.Duration
+</a>
+</em>
+</td>
+<td>
+<em>(Optional)</em>
+<p>Timeout bounds how long a single scheduled run may take before its Job
+is terminated. It must be at least 1s. When unset, the controller
+default (10m) is used. When cloudEventSink is set, the Job is given 10s
+more so that a slow sink does not fail a run that finished in time.</p>
 </td>
 </tr>
 </tbody>
@@ -2257,6 +2293,35 @@ Kubernetes meta/v1.Time
 <td>
 <em>(Optional)</em>
 <p>LastSuccessfulTime is the last time a scheduled create succeeded, when known.</p>
+</td>
+</tr>
+<tr>
+<td>
+<code>lastFailedTime</code><br/>
+<em>
+<a href="https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.22/#time-v1-meta">
+Kubernetes meta/v1.Time
+</a>
+</em>
+</td>
+<td>
+<em>(Optional)</em>
+<p>LastFailedTime is the last time a scheduled run failed, when known.</p>
+</td>
+</tr>
+<tr>
+<td>
+<code>lastRunTime</code><br/>
+<em>
+<a href="https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.22/#time-v1-meta">
+Kubernetes meta/v1.Time
+</a>
+</em>
+</td>
+<td>
+<em>(Optional)</em>
+<p>LastRunTime is the creation time of the runner Job described by the
+LastRunSucceeded condition. Older Jobs never replace that condition.</p>
 </td>
 </tr>
 <tr>

@@ -28,6 +28,7 @@ import (
 func TestScheduledTemplateSetDefaults(t *testing.T) {
 	tcs := []struct {
 		name   string
+		config map[string]string
 		spec   v1alpha1.ScheduledTemplateSpec
 		wantSA string
 	}{{
@@ -40,12 +41,33 @@ func TestScheduledTemplateSetDefaults(t *testing.T) {
 			ServiceAccountName: "tekton-triggers-sa",
 		},
 		wantSA: "tekton-triggers-sa",
+	}, {
+		name:   "configured default service account is used",
+		config: map[string]string{"default-service-account": "tekton-sa"},
+		wantSA: "tekton-sa",
+	}, {
+		name:   "explicit serviceAccountName wins over configured default",
+		config: map[string]string{"default-service-account": "tekton-sa"},
+		spec:   v1alpha1.ScheduledTemplateSpec{ServiceAccountName: "mine"},
+		wantSA: "mine",
+	}, {
+		name:   "empty configured default falls back to default",
+		config: map[string]string{"default-service-account": ""},
+		wantSA: config.DefaultServiceAccountValue,
 	}}
 
 	for _, tc := range tcs {
 		t.Run(tc.name, func(t *testing.T) {
 			st := &v1alpha1.ScheduledTemplate{Spec: tc.spec}
-			st.SetDefaults(context.Background())
+			ctx := context.Background()
+			if tc.config != nil {
+				defaults, err := config.NewDefaultsFromMap(tc.config)
+				if err != nil {
+					t.Fatalf("NewDefaultsFromMap: %v", err)
+				}
+				ctx = config.ToContext(ctx, &config.Config{Defaults: defaults})
+			}
+			st.SetDefaults(ctx)
 			if d := cmp.Diff(tc.wantSA, st.Spec.ServiceAccountName); d != "" {
 				t.Errorf("ServiceAccountName mismatch (-want +got):\n%s", d)
 			}

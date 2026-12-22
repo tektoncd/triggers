@@ -26,13 +26,14 @@ import (
 	cloudevents "github.com/cloudevents/sdk-go/v2"
 	cehttp "github.com/cloudevents/sdk-go/v2/protocol/http"
 	"github.com/tektoncd/triggers/pkg/apis/triggers/v1alpha1"
+	stresources "github.com/tektoncd/triggers/pkg/reconciler/scheduledtemplate/resources"
 	"go.uber.org/zap"
 	"knative.dev/pkg/apis"
 )
 
 // cloudEventDeliveryTimeout bounds CloudEvent delivery so an unresponsive sink
 // cannot keep the runner Job alive indefinitely. Overridable in tests.
-var cloudEventDeliveryTimeout = 30 * time.Second
+var cloudEventDeliveryTimeout = stresources.CloudEventDeliveryTimeout
 
 // cloudEventPayload is the JSON body sent to spec.cloudEventSink.
 type cloudEventPayload struct {
@@ -105,7 +106,9 @@ func sendCloudEventToSink(ctx context.Context, logger *zap.SugaredLogger, sink *
 	}
 
 	// Bound wall time. Retries are omitted so a hung peer cannot multiply the budget.
-	deliveryCtx, cancel := context.WithTimeout(ctx, cloudEventDeliveryTimeout)
+	// Cancellation of ctx is ignored: it is cancelled by SIGTERM when the Job
+	// deadline expires, and that failure must still be reported.
+	deliveryCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), cloudEventDeliveryTimeout)
 	defer cancel()
 
 	result := client.Send(cloudevents.ContextWithTarget(deliveryCtx, target), event)

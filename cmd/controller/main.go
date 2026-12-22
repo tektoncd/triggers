@@ -96,7 +96,10 @@ func main() {
 	}
 
 	ctx := injection.WithNamespaceScope(signals.NewContext(), corev1.NamespaceAll)
-	ctx = filteredinformerfactory.WithSelectors(ctx, labels.FormatLabels(elresources.DefaultStaticResourceLabels))
+	ctx = filteredinformerfactory.WithSelectors(ctx,
+		labels.FormatLabels(elresources.DefaultStaticResourceLabels),
+		scheduledtemplate.JobSelector(),
+	)
 	sharedmain.MainWithConfig(
 		ctx,
 		ControllerLogKey,
