@@ -20,6 +20,7 @@ import (
 	"context"
 	"strings"
 	"testing"
+	"time"
 
 	pipelinev1 "github.com/tektoncd/pipeline/pkg/apis/pipeline/v1"
 	"github.com/tektoncd/triggers/pkg/apis/triggers/v1alpha1"
@@ -403,6 +404,85 @@ func TestScheduledTemplate_Validate(t *testing.T) {
 			Paths:   []string{"spec.schedule"},
 		},
 	}, {
+		name: "timeout below one second",
+		template: &v1alpha1.ScheduledTemplate{
+			ObjectMeta: metav1.ObjectMeta{
+				Name:      "tt",
+				Namespace: "foo",
+			},
+			Spec: v1alpha1.ScheduledTemplateSpec{
+				Schedule: "0 0 * * *",
+				Timeout:  &metav1.Duration{Duration: 500 * time.Millisecond},
+				TriggerTemplateSpec: v1alpha1.TriggerTemplateSpec{
+					ResourceTemplates: []v1alpha1.TriggerResourceTemplate{{
+						RawExtension: simpleResourceScheduledTemplate(t),
+					}},
+				},
+			},
+		},
+		want: &apis.FieldError{
+			Message: "invalid value: 500ms should be at least 1s",
+			Paths:   []string{"spec.timeout"},
+		},
+	}, {
+		name: "valid timeout",
+		template: &v1alpha1.ScheduledTemplate{
+			ObjectMeta: metav1.ObjectMeta{
+				Name:      "tt",
+				Namespace: "foo",
+			},
+			Spec: v1alpha1.ScheduledTemplateSpec{
+				Schedule: "0 0 * * *",
+				Timeout:  &metav1.Duration{Duration: 5 * time.Minute},
+				TriggerTemplateSpec: v1alpha1.TriggerTemplateSpec{
+					ResourceTemplates: []v1alpha1.TriggerResourceTemplate{{
+						RawExtension: simpleResourceScheduledTemplate(t),
+					}},
+				},
+			},
+		},
+		want: nil,
+	}, {
+		name: "schedule with TZ prefix",
+		template: &v1alpha1.ScheduledTemplate{
+			ObjectMeta: metav1.ObjectMeta{
+				Name:      "tt",
+				Namespace: "foo",
+			},
+			Spec: v1alpha1.ScheduledTemplateSpec{
+				Schedule: "TZ=UTC 0 0 * * *",
+				TriggerTemplateSpec: v1alpha1.TriggerTemplateSpec{
+					ResourceTemplates: []v1alpha1.TriggerResourceTemplate{{
+						RawExtension: simpleResourceScheduledTemplate(t),
+					}},
+				},
+			},
+		},
+		want: &apis.FieldError{
+			Message: "invalid value: TZ and CRON_TZ are not supported in schedule",
+			Paths:   []string{"spec.schedule"},
+		},
+	}, {
+		name: "schedule with CRON_TZ prefix",
+		template: &v1alpha1.ScheduledTemplate{
+			ObjectMeta: metav1.ObjectMeta{
+				Name:      "tt",
+				Namespace: "foo",
+			},
+			Spec: v1alpha1.ScheduledTemplateSpec{
+				Schedule: "CRON_TZ=Europe/Zurich 0 0 * * *",
+				TriggerTemplateSpec: v1alpha1.TriggerTemplateSpec{
+					ResourceTemplates: []v1alpha1.TriggerResourceTemplate{{
+						RawExtension: simpleResourceScheduledTemplate(t),
+					}},
+				},
+			},
+		},
+		want: &apis.FieldError{
+			Message: "invalid value: TZ and CRON_TZ are not supported in schedule",
+			Paths:   []string{"spec.schedule"},
+		},
+	}, {
 		name: "cloudEventSink missing scheme",
 		template: &v1alpha1.ScheduledTemplate{
 			ObjectMeta: metav1.ObjectMeta{
@@ -521,6 +601,34 @@ func TestScheduledTemplate_Validate(t *testing.T) {
 			},
 		},
 		want: apis.ErrMissingField("spec.ref"),
+	}, {
+		name: "valid template with serviceAccountName",
+		template: &v1alpha1.ScheduledTemplate{
+			ObjectMeta: metav1.ObjectMeta{
+				Name:      "tt",
+				Namespace: "foo",
+			},
+			Spec: v1alpha1.ScheduledTemplateSpec{
+				Schedule:           "* * * * *",
+				ServiceAccountName: "tekton-triggers-sa",
+				Ref:                ptr.String("my-trigger-template"),
+			},
+		},
+		want: nil,
+	}, {
+		name: "whitespace-only serviceAccountName",
+		template: &v1alpha1.ScheduledTemplate{
+			ObjectMeta: metav1.ObjectMeta{
+				Name:      "tt",
+				Namespace: "foo",
+			},
+			Spec: v1alpha1.ScheduledTemplateSpec{
+				Schedule:           "* * * * *",
+				ServiceAccountName: "   ",
+				Ref:                ptr.String("my-trigger-template"),
+			},
+		},
+		want: apis.ErrInvalidValue("   ", "spec.serviceAccountName"),
 	}}
 
 	for _, tc := range tcs {
@@ -530,5 +638,23 @@ func TestScheduledTemplate_Validate(t *testing.T) {
 				t.Errorf("ScheduledTemplate Validation failed: %s", d)
 			}
 		})
+	}
+}
+
+// Status writes must not be rejected because of a spec that was stored before
+// validation became stricter; otherwise the controller cannot report the problem.
+func TestScheduledTemplateValidate_StatusUpdateSkipsSpec(t *testing.T) {
+	st := &v1alpha1.ScheduledTemplate{
+		ObjectMeta: metav1.ObjectMeta{Name: "tt", Namespace: "foo"},
+		Spec: v1alpha1.ScheduledTemplateSpec{
+			Schedule: "TZ=UTC 0 0 * * *",
+			Ref:      ptr.String("my-trigger-template"),
+		},
+	}
+	if err := st.Validate(apis.WithinSubResourceUpdate(context.Background(), st, "status")); err != nil {
+		t.Errorf("Validate() on status update = %v, want nil", err)
+	}
+	if err := st.Validate(apis.WithinUpdate(context.Background(), st)); err == nil {
+		t.Error("Validate() on spec update = nil, want TZ error")
 	}
 }

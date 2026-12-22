@@ -11,7 +11,7 @@ spec:
     default: github.com/tektoncd/triggers
   - name: images
     description: List of cmd/* paths to be published as images  in release manifest release.yaml
-    default: "controller eventlistenersink webhook"
+    default: "controller cronrunner eventlistenersink webhook"
   - name: interceptorImages
     description: List of cmd/* paths to be published as images in release manifest interceptors.yaml
     default: "interceptors"
