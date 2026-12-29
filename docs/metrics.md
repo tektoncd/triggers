@@ -63,6 +63,20 @@ The `tracing-protocol` key controls distributed tracing:
 | `http/protobuf` | Exports traces via OTLP HTTP to `tracing-endpoint` |
 | `stdout` | Prints traces to stdout (for debugging) |
 
+### OTLP endpoints
+
+Set the corresponding `metrics-endpoint` or `tracing-endpoint` whenever
+you select `grpc` or `http/protobuf`.
+
+For gRPC, specify the scheme to match your collector. Use `http://host:port`
+for plaintext or `https://host:port` for TLS. A hostname and port without
+a scheme default to TLS.
+
+For HTTP/protobuf, specify the full signal URL, including its path:
+
+- Metrics use `http://otel-collector.observability.svc.cluster.local:4318/v1/metrics`.
+- Traces use `http://otel-collector.observability.svc.cluster.local:4318/v1/traces`.
+
 ### Example: Prometheus with OTLP tracing
 
 ```yaml
@@ -74,7 +88,7 @@ metadata:
 data:
   metrics-protocol: prometheus
   tracing-protocol: grpc
-  tracing-endpoint: otel-collector.observability.svc.cluster.local:4317
+  tracing-endpoint: http://otel-collector.observability.svc.cluster.local:4317
   tracing-sampling-rate: "0.1"
 ```
 
