@@ -44,7 +44,8 @@ data:
     metrics-protocol: prometheus
 
     # Required when metrics-protocol is grpc or http/protobuf.
-    # For grpc, use host:port. For http/protobuf, use the full metrics URL,
+    # For grpc, use http://host:port for plaintext or https://host:port for TLS.
+    # For http/protobuf, use the full metrics URL,
     # for example http://otel-collector.observability.svc.cluster.local:4318/v1/metrics.
     metrics-endpoint: ""
 
@@ -58,7 +59,8 @@ data:
     tracing-protocol: none
 
     # Required when tracing-protocol is grpc or http/protobuf.
-    # For grpc, use host:port. For http/protobuf, use the full traces URL,
+    # For grpc, use http://host:port for plaintext or https://host:port for TLS.
+    # For http/protobuf, use the full traces URL,
     # for example http://otel-collector.observability.svc.cluster.local:4318/v1/traces.
     tracing-endpoint: ""
 
