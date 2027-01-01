@@ -2397,3 +2397,30 @@ func TestInterceptor_EnterpriseHostAllowlist(t *testing.T) {
 		})
 	}
 }
+
+
+func TestParseFullName(t *testing.T) {
+	owner, repository, err := parseFullName("tektoncd/triggers")
+	if err != nil {
+		t.Fatalf("parseFullName() error = %v", err)
+	}
+	if owner != "tektoncd" || repository != "triggers" {
+		t.Fatalf("parseFullName() = %q, %q; want tektoncd, triggers", owner, repository)
+	}
+
+	for _, fullName := range []string{"", "owner", "owner/", "/repository", "owner/repository/extra", "/"} {
+		if _, _, err := parseFullName(fullName); err == nil {
+			t.Errorf("parseFullName(%q) error = nil, want malformed full_name rejected", fullName)
+		}
+	}
+}
+
+func TestParseBodyRejectsMalformedFullName(t *testing.T) {
+	body := []byte(`{"repository":{"full_name":"owner"},"pull_request":{"number":1,"head":{"sha":"abc"},"user":{"login":"octocat"}}}`)
+	if _, err := parseBodyForChangedFiles(body); err == nil {
+		t.Error("parseBodyForChangedFiles() error = nil, want malformed full_name rejected")
+	}
+	if _, err := parseBodyForOwners(body); err == nil {
+		t.Error("parseBodyForOwners() error = nil, want malformed full_name rejected")
+	}
+}
