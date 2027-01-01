@@ -2416,8 +2416,8 @@ func TestParseFullName(t *testing.T) {
 }
 
 func TestParseBodyRejectsMalformedFullName(t *testing.T) {
-	body := []byte(`{"repository":{"full_name":"owner"},"pull_request":{"number":1,"head":{"sha":"abc"},"user":{"login":"octocat"}}}`)
-	if _, err := parseBodyForChangedFiles(body); err == nil {
+	body := `{"repository":{"full_name":"owner"},"pull_request":{"number":1,"head":{"sha":"abc"},"user":{"login":"octocat"}}}`
+	if _, err := parseBodyForChangedFiles(body, "pull_request"); err == nil {
 		t.Error("parseBodyForChangedFiles() error = nil, want malformed full_name rejected")
 	}
 	if _, err := parseBodyForOwners(body); err == nil {
