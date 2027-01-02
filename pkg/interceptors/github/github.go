@@ -380,10 +380,10 @@ func parseBodyForChangedFiles(body string, eventType string) (payloadDetails, er
 		}
 	}
 
-	results = payloadDetails{
+	owner, repository, err := parseFullName(fullName); if err != nil { 		return results, err }; results = payloadDetails{
 		PrNumber:     prNum,
-		Owner:        strings.Split(fullName, "/")[0],
-		Repository:   strings.Split(fullName, "/")[1],
+		Owner:        owner,
+		Repository:   repository,
 		ChangedFiles: strings.Join(changedFiles, ","),
 	}
 	return results, nil
@@ -664,13 +664,24 @@ func parseBodyForOwners(body string, eventType string) (OwnersPayloadDetails, er
 	}
 	prSender, _ := senderSection["login"].(string)
 
-	results = OwnersPayloadDetails{
+	owner, repository, err := parseFullName(fullName); if err != nil { 		return results, err }; results = OwnersPayloadDetails{
 		PrNumber:         prNum,
 		Sender:           prSender,
-		Owner:            strings.Split(fullName, "/")[0],
-		Repository:       strings.Split(fullName, "/")[1],
+		Owner:            owner,
+		Repository:       repository,
 		IssueCommentBody: issueCommentBody,
 	}
 
 	return results, nil
+}
+
+
+// parseFullName splits a GitHub repository full name ("owner/repository")
+// into its owner and repository parts, rejecting malformed values.
+func parseFullName(fullName string) (string, string, error) {
+	owner, repository, ok := strings.Cut(fullName, "/")
+	if !ok || owner == "" || repository == "" || strings.Contains(repository, "/") {
+		return "", "", fmt.Errorf("invalid repository full_name %q: expected \"owner/repository\"", fullName)
+	}
+	return owner, repository, nil
 }
